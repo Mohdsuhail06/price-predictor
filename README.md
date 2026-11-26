@@ -23,7 +23,8 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 python main.py          # train, compare, print results, save charts
-python -m pytest -v     # run the 9 tests
+python evaluate.py      # lesson 1.3: cross-validation, cleaning, leakage experiment
+python -m pytest -v     # run the 13 tests
 ```
 
 ## Results
@@ -57,12 +58,40 @@ The "predicted vs real" chart has a column of cars with a real price near **1,00
 These look like placeholder prices, not real ones. 111 of them are BYD.
 I first guessed this was why BYD gets a −6,504 weight, but after removing them the BYD weight stays about the same (−6,563), so the guess was wrong.
 The real reason: almost every BYD is brand new and half are plug-in hybrids (+5,390), so the make weight has to pull the price down to the real ~13,950 JOD.
-I kept them in on purpose for this project. Cleaning them is the next step (honest evaluation, lesson 1.3).
+`main.py` keeps them on purpose, to show the problem. `evaluate.py` removes them (next section).
+
+## Honest evaluation (`evaluate.py`, lesson 1.3)
+
+One test split can be lucky or unlucky, so the model is graded with **5-fold cross-validation written by hand**
+(`kfold_indices`, `cross_validate`). It matches scikit-learn's `cross_val_score` on the same folds (difference 0.000000).
+Everything learned from data (top 10 makes, model averages) is recomputed in every round from that round's training cars only.
+
+**1. Cleaning placeholder prices.** Rule fixed before looking at any score: remove a car if `price <= 1,500 AND age <= 5`
+(a nearly new car is not sold for 1,000 JOD; an old one can be). 442 cars removed.
+
+| | R² (5-fold CV) | MAE (JOD) |
+|---|---|---|
+| before cleaning | 0.277 ± 0.026 | 6,667 |
+| after cleaning | **0.356 ± 0.022** | **6,318** |
+
+**2. Data leakage experiment.** New feature: the average price of the car's model (e.g. all Toyota Corollas).
+
+| how the average is computed | R² (5-fold CV) | MAE (JOD) |
+|---|---|---|
+| feature not used | 0.356 ± 0.022 | 6,318 |
+| honest: training cars only | **0.537 ± 0.038** | 4,842 |
+| leaky: all cars, test included | 0.613 ± 0.030 | 4,463 |
+
+The leaky score is **fake**: 191 models have only one car, so their "average" is the car's own price, the answer itself.
+The honest version is the real improvement: knowing the exact model helps a lot.
+
+![cv rounds](images/cv_rounds.png)
+![leakage](images/leakage.png)
 
 ## Limitations
 
-- **R² = 0.31**: the model is still missing important information (exact model, condition, extras).
-- Fake/placeholder prices (above) pull the weights in wrong directions.
+- Without the model average, R² is about 0.36 after cleaning: condition and extras are still missing.
+- The cleaning rule only catches new cars with fake prices; old cars with fake prices are not detectable this way.
 - Weights describe **correlation, not cause**: "Manual +548" does not mean changing the gearbox raises the price.
 - Small groups give unreliable weights (Mild Hybrid: only 196 cars, weight +10,637).
 - A straight-line model can predict negative prices for very old cars.

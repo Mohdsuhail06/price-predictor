@@ -124,3 +124,58 @@ def split_train_test(
     n_test = int(len(x) * test_ratio)
     test_idx, train_idx = order[:n_test], order[n_test:]
     return x[train_idx], x[test_idx], y[train_idx], y[test_idx]
+
+
+# ---------- honest evaluation (lesson 1.3) ----------
+
+def kfold_indices(n_rows: int, k: int = 5, seed: int = 0) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Shuffle the rows and cut them into k pieces (chapter 22).
+
+    Returns k pairs (train_rows, test_rows). In round i, piece i is the exam
+    and the other k-1 pieces are for training. Every row is tested exactly once.
+    """
+    rng = np.random.default_rng(seed)
+    pieces = np.array_split(rng.permutation(n_rows), k)
+    folds = []
+    for i in range(k):
+        test = pieces[i]
+        train = np.concatenate([pieces[j] for j in range(k) if j != i])
+        folds.append((train, test))
+    return folds
+
+
+def cross_validate(x: np.ndarray, y: np.ndarray, k: int = 5, seed: int = 0) -> list[float]:
+    """K-fold cross-validation with the normal equation. Returns one R^2 per round.
+
+    CV = (1/K) * sum(score_k)  ->  take np.mean of the returned list.
+    """
+    scores = []
+    for train, test in kfold_indices(len(y), k, seed):
+        weights = fit_normal_equation(x[train], y[train])
+        scores.append(r2_score(y[test], predict(x[test], weights)))
+    return scores
+
+
+def remove_placeholder_prices(
+    df: pd.DataFrame, max_price: float = 1500, max_age: float = 5
+) -> tuple[pd.DataFrame, int]:
+    """Remove cars that are new AND cheap at the same time (chapter 25).
+
+    Rule, written before looking at any score: remove if price <= max_price AND age <= max_age.
+    An old car at 1,000 JOD can be real; a nearly new one cannot.
+    Returns the clean table and how many cars were removed.
+    """
+    fake = (df["price_JOD"] <= max_price) & (df["car_age"] <= max_age)
+    return df[~fake].reset_index(drop=True), int(fake.sum())
+
+
+def model_average_price(models: pd.Series, prices: np.ndarray, train_rows: np.ndarray) -> np.ndarray:
+    """For every car: the average price of its model, computed from `train_rows` only (chapter 24).
+
+    Honest use: pass the training rows. A model never seen in training gets the
+    overall training average. Passing ALL rows (test included) is the leak from
+    the book: a model with a single car would then get its own price as a feature.
+    """
+    train_prices = pd.Series(prices[train_rows], index=models.iloc[train_rows].values)
+    per_model = train_prices.groupby(level=0).mean()
+    return models.map(per_model).fillna(train_prices.mean()).to_numpy(dtype=float)
