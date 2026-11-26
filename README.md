@@ -54,7 +54,9 @@ What the weights say (same age and mileage, compared with a Hyundai, gasoline, a
 
 The "predicted vs real" chart has a column of cars with a real price near **1,000 JOD** that the model prices at 15,000-20,000.
 **442 cars that are 5 years old or newer are listed at about 1,000 JOD** (1000, 999, 1234, 1112...).
-These look like placeholder prices, not real ones. 111 of them are BYD, which is a big part of why BYD gets a −6,504 weight.
+These look like placeholder prices, not real ones. 111 of them are BYD.
+I first guessed this was why BYD gets a −6,504 weight, but after removing them the BYD weight stays about the same (−6,563), so the guess was wrong.
+The real reason: almost every BYD is brand new and half are plug-in hybrids (+5,390), so the make weight has to pull the price down to the real ~13,950 JOD.
 I kept them in on purpose for this project. Cleaning them is the next step (honest evaluation, lesson 1.3).
 
 ## Limitations
